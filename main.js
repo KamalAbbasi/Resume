@@ -240,7 +240,7 @@
     }
   }
 
-  /* ---------------- hero: WebGL depth field ---------------- */
+  /* ---------------- hero: sky scene (stars + drifting clouds) ---------------- */
   (function scene() {
     var cv = document.getElementById("scene");
     if (!cv || typeof THREE === "undefined") return;
@@ -258,96 +258,84 @@
     var cam = new THREE.PerspectiveCamera(60, w / h, 0.1, 100);
     cam.position.z = 15;
 
-    var count = window.innerWidth < 760 ? 520 : 1100;
+    /* round glowing star sprite, so points read as stars, not square dots */
+    function starTex() {
+      var size = 32, c = document.createElement("canvas");
+      c.width = c.height = size;
+      var ctx = c.getContext("2d");
+      var grd = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      grd.addColorStop(0, "rgba(255,255,255,1)");
+      grd.addColorStop(.3, "rgba(255,255,255,.85)");
+      grd.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = grd; ctx.fillRect(0, 0, size, size);
+      return new THREE.CanvasTexture(c);
+    }
+
+    /* stars, thinned toward the warm horizon */
+    var count = window.innerWidth < 760 ? 300 : 620;
     var pos = new Float32Array(count * 3);
     var col = new Float32Array(count * 3);
-    var warm = new THREE.Color(0xDE5D73), cool = new THREE.Color(0x7FA8E8);
+    var warm = new THREE.Color(0xF3D9C6), cool = new THREE.Color(0xBFD4F2);
     for (var i = 0; i < count; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 42;
-      pos[i * 3 + 1] = (Math.random() - 0.5) * 26;
+      pos[i * 3 + 1] = Math.pow(Math.random(), 1.4) * 15 - 3;
       pos[i * 3 + 2] = (Math.random() - 0.5) * 22 - 4;
-      var c = Math.random() < 0.3 ? warm : cool;
+      var c = Math.random() < 0.22 ? warm : cool;
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     var g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     var pts = new THREE.Points(g, new THREE.PointsMaterial({
-      size: 0.085, vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false
+      size: 0.22, map: starTex(), vertexColors: true, transparent: true, opacity: 0.8,
+      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
     }));
     sc.add(pts);
 
-    var ringMat = new THREE.MeshBasicMaterial({ color: 0x2C4772, transparent: true, opacity: 0.5, wireframe: true });
+    /* soft drifting clouds */
+    function cloudTex(rgb) {
+      var size = 128, c = document.createElement("canvas");
+      c.width = c.height = size;
+      var ctx = c.getContext("2d");
+      var grd = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      grd.addColorStop(0, "rgba(" + rgb + ",.5)");
+      grd.addColorStop(.5, "rgba(" + rgb + ",.2)");
+      grd.addColorStop(1, "rgba(" + rgb + ",0)");
+      ctx.fillStyle = grd; ctx.fillRect(0, 0, size, size);
+      return new THREE.CanvasTexture(c);
+    }
+    var texCool = cloudTex("154,172,212"), texWarm = cloudTex("226,139,104");
+    var cloudDefs = [
+      { x: -16, y: 7, z: -11, s: 13, sp: .07, tex: texCool },
+      { x: 7, y: 9, z: -15, s: 17, sp: .05, tex: texCool },
+      { x: -5, y: -3.5, z: -6, s: 11, sp: .09, tex: texWarm },
+      { x: 15, y: -5.5, z: -8, s: 14.5, sp: .065, tex: texWarm },
+      { x: -22, y: -1, z: -12, s: 10, sp: .08, tex: texCool }
+    ];
+    var clouds = cloudDefs.map(function (d) {
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: d.tex, transparent: true, depthWrite: false, opacity: .78 }));
+      sp.position.set(d.x, d.y, d.z);
+      sp.scale.set(d.s, d.s * .6, 1);
+      sp.userData = { speed: d.sp, baseX: d.x };
+      sc.add(sp);
+      return sp;
+    });
+
+    /* orbit rings, crossing behind the figure */
+    var ringMat = new THREE.MeshBasicMaterial({ color: 0x4D6FA8, transparent: true, opacity: 0.5, wireframe: true });
     var ring = new THREE.Mesh(new THREE.TorusGeometry(9.5, 0.06, 6, 110), ringMat);
     ring.rotation.x = 1.15; ring.position.set(3, -0.5, -6);
     sc.add(ring);
     var ring2 = new THREE.Mesh(new THREE.TorusGeometry(13.5, 0.05, 6, 120),
-      new THREE.MeshBasicMaterial({ color: 0x6B2437, transparent: true, opacity: 0.42, wireframe: true }));
+      new THREE.MeshBasicMaterial({ color: 0xC2594B, transparent: true, opacity: 0.42, wireframe: true }));
     ring2.rotation.x = 1.3; ring2.rotation.z = 0.5; ring2.position.set(2, 0.5, -9);
     sc.add(ring2);
-
-    /* constellation: lines wake up around the cursor */
-    var MAXSEG = 170;
-    var lineGeo = new THREE.BufferGeometry();
-    var linePos = new Float32Array(MAXSEG * 6);
-    lineGeo.setAttribute("position", new THREE.BufferAttribute(linePos, 3));
-    lineGeo.setDrawRange(0, 0);
-    var lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({
-      color: 0x9FC0F0, transparent: true, opacity: 0.0, depthWrite: false
-    }));
-    sc.add(lines);
-
-    var ray = new THREE.Raycaster();
-    var plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 4);
-    var hit = new THREE.Vector3();
-    var ndc = new THREE.Vector2();
-    var vtmp = new THREE.Vector3();
-    var near = [];
-    var hover = false, lineAlpha = 0;
-
-    function linkUp() {
-      lineAlpha += ((hover ? 0.5 : 0) - lineAlpha) * 0.08;
-      lines.material.opacity = lineAlpha;
-      if (lineAlpha < 0.01) { lineGeo.setDrawRange(0, 0); return; }
-
-      ndc.set(mx * 2, -my * 2);
-      ray.setFromCamera(ndc, cam);
-      if (!ray.ray.intersectPlane(plane, hit)) { lineGeo.setDrawRange(0, 0); return; }
-
-      pts.updateMatrixWorld();
-      near.length = 0;
-      for (var i = 0; i < count && near.length < 56; i++) {
-        vtmp.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(pts.matrixWorld);
-        if (vtmp.distanceTo(hit) < 6.4) near.push(vtmp.clone());
-      }
-
-      var n = 0;
-      for (var a = 0; a < near.length && n < MAXSEG; a++) {
-        if (near[a].distanceTo(hit) < 3.4) {
-          linePos[n * 6] = hit.x; linePos[n * 6 + 1] = hit.y; linePos[n * 6 + 2] = hit.z;
-          linePos[n * 6 + 3] = near[a].x; linePos[n * 6 + 4] = near[a].y; linePos[n * 6 + 5] = near[a].z;
-          n++;
-        }
-        for (var b = a + 1; b < near.length && n < MAXSEG; b++) {
-          if (near[a].distanceTo(near[b]) < 3.1) {
-            linePos[n * 6] = near[a].x; linePos[n * 6 + 1] = near[a].y; linePos[n * 6 + 2] = near[a].z;
-            linePos[n * 6 + 3] = near[b].x; linePos[n * 6 + 4] = near[b].y; linePos[n * 6 + 5] = near[b].z;
-            n++;
-          }
-        }
-      }
-      lineGeo.attributes.position.needsUpdate = true;
-      lineGeo.setDrawRange(0, n * 2);
-    }
 
     var mx = 0, my = 0;
     window.addEventListener("pointermove", function (e) {
       mx = (e.clientX / window.innerWidth - 0.5);
       my = (e.clientY / window.innerHeight - 0.5);
-      var r = host.getBoundingClientRect();
-      hover = e.clientY >= r.top && e.clientY <= r.bottom;
     }, { passive: true });
-    window.addEventListener("pointerleave", function () { hover = false; });
 
     function resize() {
       w = host.clientWidth; h = host.clientHeight;
@@ -362,13 +350,15 @@
     document.addEventListener("visibilitychange", function () { visible = !document.hidden; });
     function draw() {
       t += 0.0032;
-      pts.rotation.y = t * 0.6;
-      pts.rotation.x = Math.sin(t * 0.7) * 0.06;
+      pts.rotation.y = t * 0.22;
+      pts.material.opacity = 0.7 + Math.sin(t * 1.3) * 0.12;
       ring.rotation.z = t * 0.5;
       ring2.rotation.z = -t * 0.35;
-      linkUp();
-      cam.position.x += (mx * 2.4 - cam.position.x) * 0.045;
-      cam.position.y += (-my * 1.4 - cam.position.y) * 0.045;
+      clouds.forEach(function (sp, i) {
+        sp.position.x = sp.userData.baseX + Math.sin(t * sp.userData.speed + i * 1.7) * 7.5;
+      });
+      cam.position.x += (mx * 1.8 - cam.position.x) * 0.045;
+      cam.position.y += (-my * 1.0 - cam.position.y) * 0.045;
       cam.lookAt(0, 0, 0);
       renderer.render(sc, cam);
     }
