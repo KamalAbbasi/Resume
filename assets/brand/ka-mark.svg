@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Kamal Abbasi monogram">
+  <defs>
+    <linearGradient id="ka-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D23C56"/>
+      <stop offset="1" stop-color="#8A1E33"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#ka-g)"/>
+  <g fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 15V43"/>
+    <path d="M26.5 15 14.8 27.9"/>
+    <path d="M14.8 29.9 27 43"/>
+    <path d="M33 43 42.5 15 52 43"/>
+    <path d="M36.8 33.6h11.4"/>
+  </g>
+  <path d="M14 52h27" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".92"/>
+  <path d="M44.5 48.2 51.8 52l-7.3 3.8z" fill="#fff" opacity=".92"/>
+</svg>
